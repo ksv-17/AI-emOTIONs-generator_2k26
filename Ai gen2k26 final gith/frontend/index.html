@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Emotion → Image AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body class="bg-gradient-to-br from-gray-900 via-gray-800 to-black text-white min-h-screen flex items-center justify-center">
+
+  <div class="w-full max-w-5xl bg-white/5 backdrop-blur-xl border border-gray-700 rounded-3xl shadow-2xl p-6">
+
+    <!-- Title -->
+    <h1 class="text-3xl font-bold text-center mb-6 tracking-wide">
+      🎭 Emotion → Image Generator
+    </h1>
+
+    <!-- Main Row -->
+    <div class="flex flex-col md:flex-row gap-6">
+
+      <!-- LEFT: Video -->
+      <div class="flex-1">
+        <h2 class="text-lg mb-2 text-gray-300">📷 Live Camera</h2>
+        <video id="video"
+          autoplay
+          class="w-full rounded-2xl border border-gray-600 shadow-lg"></video>
+      </div>
+
+      <!-- RIGHT: Result -->
+      <div class="flex-1">
+        <h2 class="text-lg mb-2 text-gray-300">🖼 Generated Image</h2>
+
+        <div class="w-full h-[250px] flex items-center justify-center bg-gray-800/50 rounded-2xl border border-gray-700">
+          <img id="resultImage"
+            class="max-h-full rounded-xl hidden transition-all duration-300" />
+          
+          <span id="placeholder" class="text-gray-500">
+            No image yet
+          </span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Controls -->
+    <div class="mt-6 text-center">
+
+      <button id="capture"
+        class="bg-blue-500 hover:bg-blue-600 active:scale-95 transition-all duration-200 px-6 py-2 rounded-xl font-semibold shadow-lg">
+        Capture & Generate
+      </button>
+
+      <div id="loader"
+        class="hidden mt-3 text-sm text-gray-400 animate-pulse">
+        Processing emotion...
+      </div>
+
+      <h3 id="emotionText"
+        class="mt-3 text-lg font-semibold text-green-400"></h3>
+
+    </div>
+
+  </div>
+
+  <script>
+  const video = document.getElementById("video");
+  const captureBtn = document.getElementById("capture");
+  const emotionText = document.getElementById("emotionText");
+  const resultImage = document.getElementById("resultImage");
+  const loader = document.getElementById("loader");
+  const placeholder = document.getElementById("placeholder");
+
+  const MIN_LOADING_TIME = 2000;
+
+  function speak(text) {
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "en-US";
+  speech.rate = 1;      // speed (0.5–2)
+  speech.pitch = 1;     // tone (0–2)
+
+  window.speechSynthesis.cancel(); // stop previous speech
+  window.speechSynthesis.speak(speech);
+}
+
+  // Start webcam
+  navigator.mediaDevices.getUserMedia({ video: true })
+    .then(stream => { video.srcObject = stream; })
+    .catch(err => console.error("Camera error:", err));
+
+  captureBtn.addEventListener("click", () => {
+    const startTime = Date.now();
+
+    loader.classList.remove("hidden");
+    resultImage.classList.add("hidden");
+    placeholder.classList.remove("hidden");
+    emotionText.innerText = "";
+
+    let canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+
+    canvas.toBlob(blob => {
+      let formData = new FormData();
+      formData.append("image", blob, "frame.jpg");
+
+      fetch("http://127.0.0.1:5000/detect_emotion", {
+        method: "POST",
+        body: formData
+      })
+      .then(res => res.json())
+      .then(data => {
+
+        const elapsed = Date.now() - startTime;
+        const remaining = MIN_LOADING_TIME - elapsed;
+
+        // Ensure loader shows for minimum time
+        setTimeout(() => {
+          loader.classList.add("hidden");
+
+          if (data.error) {
+            emotionText.innerText = "❌ " + data.error;
+            emotionText.classList.replace("text-green-400", "text-red-400");
+          } else {
+            emotionText.innerText = `Detected Emotion: ${data.emotion}`;
+            emotionText.classList.replace("text-red-400", "text-green-400");
+
+            resultImage.src = data.image_url;
+            resultImage.classList.remove("hidden");
+            placeholder.classList.add("hidden");
+            const message = `Detected emotion is ${data.emotion}.`;
+            speak(message);
+          }
+
+        }, remaining > 0 ? remaining : 0);
+
+      })
+      .catch(err => {
+        loader.classList.add("hidden");
+        emotionText.innerText = "❌ Server error";
+        console.error(err);
+      });
+
+    }, "image/jpeg");
+  });
+</script>
+</body>
+</html>
